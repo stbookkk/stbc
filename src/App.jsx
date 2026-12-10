@@ -7,8 +7,8 @@ import {
   Quote, ArrowRight, X, Loader2, ExternalLink, FileText, Camera
 } from 'lucide-react';
 
-const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
-const supabaseKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
+const supabaseUrl = "https://dlxyvgjvpahujjeypfrt.supabase.co";
+const supabaseKey = "sb_publishable_2u4XtCZHGMUqDJGI9cs0RQ_x6hYAqTi";
 const supabase = (supabaseUrl && supabaseKey) ? createClient(supabaseUrl, supabaseKey) : null;
 
 const ARCHIVE_BOOKS = [
