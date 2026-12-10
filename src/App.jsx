@@ -7,7 +7,6 @@ import {
   Bookmark, Quote, ArrowRight, X, Loader2
 } from 'lucide-react';
 
-// Supabase 연결 설정
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
 const supabaseKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
 const supabase = (supabaseUrl && supabaseKey) ? createClient(supabaseUrl, supabaseKey) : null;
@@ -46,7 +45,6 @@ export default function App() {
   const [commentInputs, setCommentInputs] = useState({});
   const [expandedReviewId, setExpandedReviewId] = useState(null);
 
-  // Supabase에서 감상평 및 댓글 불러오기
   const fetchReviews = async () => {
     if (!supabase) {
       setLoading(false);
@@ -68,7 +66,6 @@ export default function App() {
     fetchReviews();
   }, []);
 
-  // 감상평 등록
   const handleAddReview = async (e) => {
     e.preventDefault();
     if (!newReview.bookTitle.trim() || !newReview.content.trim() || !newReview.nickname.trim()) return;
@@ -99,7 +96,6 @@ export default function App() {
     setSubmitting(false);
   };
 
-  // 공감 누르기
   const handleLike = async (review) => {
     if (!supabase) return;
     const newLikes = (review.likes || 0) + 1;
@@ -107,7 +103,6 @@ export default function App() {
     await supabase.from('reviews').update({ likes: newLikes }).eq('id', review.id);
   };
 
-  // 글 삭제
   const handleDeleteReview = async (review) => {
     const inputPw = window.prompt('작성 시 설정한 비밀번호를 입력하세요:');
     if (inputPw === null) return;
@@ -119,7 +114,6 @@ export default function App() {
     }
   };
 
-  // 댓글 등록
   const handleAddComment = async (reviewId) => {
     const input = commentInputs[reviewId];
     if (!input || !input.text?.trim() || !supabase) return;
@@ -498,4 +492,182 @@ export default function App() {
                     const commentsList = review.comments || [];
                     return (
                       <article key={review.id} className="bg-white rounded-2xl border border-[#E6E0D6] p-6 shadow-sm transition-all">
-                        <div class
+                        <div className="flex flex-wrap items-start justify-between gap-2 mb-3">
+                          <div>
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <h3 className="font-bold text-lg text-[#1F2421]">{review.book_title}</h3>
+                              <span className="text-sm text-[#7A7267]">| {review.author}</span>
+                            </div>
+                            <div className="flex items-center gap-1 mt-1 text-amber-500">
+                              {Array.from({ length: 5 }).map((_, i) => (
+                                <Star key={i} className={`w-4 h-4 ${i < review.rating ? 'fill-amber-400 text-amber-400' : 'text-stone-300'}`} />
+                              ))}
+                            </div>
+                          </div>
+                          <div className="flex items-center gap-3 text-xs text-[#8C8377]">
+                            <span className="font-medium text-[#5C554C] bg-[#F4EFE6] px-2.5 py-1 rounded-md">{review.nickname}</span>
+                            <span>{new Date(review.created_at).toLocaleDateString('ko-KR')}</span>
+                            <button onClick={() => handleDeleteReview(review)} title="삭제" className="text-stone-400 hover:text-red-500 transition-colors">
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          </div>
+                        </div>
+
+                        {review.quote && (
+                          <blockquote className="my-3 px-4 py-3 rounded-xl bg-[#FAF8F5] border-l-4 border-[#3D5A45] text-sm italic text-[#4A443D] flex gap-2">
+                            <Quote className="w-4 h-4 text-[#3D5A45] shrink-0 mt-0.5" />
+                            <span>{review.quote}</span>
+                          </blockquote>
+                        )}
+
+                        <p className="text-[#2C2A29] text-sm sm:text-base leading-relaxed whitespace-pre-line mt-3">{review.content}</p>
+
+                        <div className="flex items-center gap-4 mt-5 pt-4 border-t border-[#F0ECE4]">
+                          <button
+                            onClick={() => handleLike(review)}
+                            className="flex items-center gap-1.5 text-xs font-semibold text-[#5C554C] hover:text-rose-600 transition-colors"
+                          >
+                            <Heart className={`w-4 h-4 ${review.likes > 0 ? 'fill-rose-500 text-rose-500' : ''}`} />
+                            공감 {review.likes || 0}
+                          </button>
+                          <button
+                            onClick={() => setExpandedReviewId(isExpanded ? null : review.id)}
+                            className="flex items-center gap-1.5 text-xs font-semibold text-[#5C554C] hover:text-[#3D5A45] transition-colors"
+                          >
+                            <MessageSquare className="w-4 h-4" />
+                            댓글 {commentsList.length}개
+                          </button>
+                        </div>
+
+                        {(isExpanded || commentsList.length > 0) && (
+                          <div className="mt-4 bg-[#FAF8F5] rounded-xl p-4 space-y-3">
+                            {commentsList.map((c) => (
+                              <div key={c.id} className="text-sm flex flex-col sm:flex-row sm:items-baseline gap-1 sm:gap-2 border-b border-[#ECE6DC] last:border-0 pb-2 last:pb-0">
+                                <span className="font-semibold text-xs text-[#3D5A45] shrink-0">{c.nickname}</span>
+                                <span className="text-[#3A3632] flex-1">{c.content}</span>
+                              </div>
+                            ))}
+
+                            <div className="flex flex-col sm:flex-row gap-2 pt-1">
+                              <input
+                                type="text" placeholder="닉네임"
+                                value={commentInputs[review.id]?.nickname || ''}
+                                onChange={(e) => setCommentInputs({
+                                  ...commentInputs,
+                                  [review.id]: { ...commentInputs[review.id], nickname: e.target.value }
+                                })}
+                                className="sm:w-28 px-3 py-2 rounded-lg border border-[#DCD5C9] bg-white text-xs focus:outline-none"
+                              />
+                              <div className="flex flex-1 gap-2">
+                                <input
+                                  type="text" placeholder="따뜻한 한마디나 책 이야기를 남겨보세요..."
+                                  value={commentInputs[review.id]?.text || ''}
+                                  onChange={(e) => setCommentInputs({
+                                    ...commentInputs,
+                                    [review.id]: { ...commentInputs[review.id], text: e.target.value }
+                                  })}
+                                  onKeyDown={(e) => e.key === 'Enter' && handleAddComment(review.id)}
+                                  className="flex-1 px-3 py-2 rounded-lg border border-[#DCD5C9] bg-white text-xs focus:outline-none"
+                                />
+                                <button
+                                  onClick={() => handleAddComment(review.id)}
+                                  className="px-3.5 py-2 rounded-lg bg-[#3D5A45] text-white text-xs font-semibold hover:bg-[#2F4635] flex items-center gap-1"
+                                >
+                                  <Send className="w-3.5 h-3.5" /> 등록
+                                </button>
+                              </div>
+                            </div>
+                          </div>
+                        )}
+                      </article>
+                    );
+                  })
+                )}
+              </div>
+            )}
+          </div>
+        )}
+
+        {activeTab === 'faq' && (
+          <div className="max-w-3xl mx-auto">
+            <div className="flex items-center gap-2.5 mb-2">
+              <HelpCircle className="w-6 h-6 text-[#3D5A45]" />
+              <h2 className="text-2xl font-bold text-[#1F2421]">자주 묻는 질문 (FAQ)</h2>
+            </div>
+            <p className="text-[#6E675F] mb-8">신입 부원분들이 가장 궁금해하시는 내용을 모았습니다.</p>
+
+            <div className="space-y-3">
+              {FAQS.map((item, idx) => (
+                <div key={idx} className="bg-white rounded-2xl border border-[#E6E0D6] overflow-hidden">
+                  <button
+                    onClick={() => setOpenFaq(openFaq === idx ? -1 : idx)}
+                    className="w-full px-6 py-4 text-left flex items-center justify-between font-bold text-[#1F2421] hover:bg-[#FAF8F5] transition-colors"
+                  >
+                    <span>Q. {item.q}</span>
+                    {openFaq === idx ? <ChevronUp className="w-5 h-5 text-[#3D5A45]" /> : <ChevronDown className="w-5 h-5 text-[#8C8377]" />}
+                  </button>
+                  {openFaq === idx && (
+                    <div className="px-6 pb-5 pt-1 text-sm text-[#5C554C] leading-relaxed border-t border-[#F4EFE6]">
+                      {item.a}
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+      </main>
+
+      <footer className="border-t border-[#E6E0D6] bg-[#F4EFE6] mt-16 py-10">
+        <div className="max-w-5xl mx-auto px-4 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-sm text-[#6E675F]">
+          <div className="flex items-center gap-2">
+            <Bookmark className="w-4 h-4 text-[#3D5A45]" />
+            <span className="font-bold text-[#1F2421]">대학교 중앙 독서동아리 책갈피</span>
+          </div>
+          <div className="flex items-center gap-4">
+            <span>Instagram: @bookmark_univ_official</span>
+            <button onClick={() => setIsApplyModalOpen(true)} className="text-[#3D5A45] font-semibold hover:underline">
+              신입부원 모집 안내
+            </button>
+          </div>
+        </div>
+      </footer>
+
+      {isApplyModalOpen && (
+        <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl border border-[#E6E0D6] relative">
+            <button onClick={() => setIsApplyModalOpen(false)} className="absolute right-4 top-4 text-stone-400 hover:text-stone-700">
+              <X className="w-5 h-5" />
+            </button>
+            <div className="w-11 h-11 rounded-xl bg-[#3D5A45]/10 text-[#3D5A45] flex items-center justify-center mb-4">
+              <Sparkles className="w-6 h-6" />
+            </div>
+            <h3 className="text-xl font-bold text-[#1F2421] mb-2">책갈피 신입부원 모집 안내</h3>
+            <p className="text-sm text-[#5C554C] leading-relaxed mb-4">
+              전공·학년 무관! 책을 좋아하는 마음 하나면 충분합니다. 정기 모임 참관 신청도 언제든 환영해요.
+            </p>
+            <div className="bg-[#FAF8F5] rounded-xl p-4 space-y-2 text-xs text-[#4A443D] mb-5 border border-[#E6E0D6]">
+              <div><strong>• 정기 모임:</strong> 매주 목요일 18:30 (제1학생회관 304호)</div>
+              <div><strong>• 지원 방법:</strong> 공식 인스타그램 DM 또는 오픈채팅 문의</div>
+              <div className="flex items-center justify-between pt-1">
+                <span><strong>• 공식 인스타:</strong> @bookmark_univ_official</span>
+                <button
+                  onClick={handleCopyContact}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-white border border-[#DCD5C9] font-semibold text-[#3D5A45] hover:bg-[#F2EFE9]"
+                >
+                  {copiedContact ? <><CheckCircle2 className="w-3.5 h-3.5" /> 복사됨</> : '아이디 복사'}
+                </button>
+              </div>
+            </div>
+            <button
+              onClick={() => setIsApplyModalOpen(false)}
+              className="w-full py-3 rounded-xl bg-[#3D5A45] hover:bg-[#2F4635] text-white font-semibold text-sm transition-all"
+            >
+              확인했습니다
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
