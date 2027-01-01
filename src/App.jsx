@@ -15,7 +15,7 @@ const supabaseKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
 const supabase = (supabaseUrl && supabaseKey) ? createClient(supabaseUrl, supabaseKey) : null;
 
 // 관리자 비밀번호 (원하는 비밀번호로 변경 가능)
-const ADMIN_PASSWORD = 'stbc2026';
+const ADMIN_PASSWORD = 'mnbpou33!';
 
 // 8개 활동 트랙 기본 정보
 const ACTIVITIES = [
