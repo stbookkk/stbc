@@ -10,8 +10,8 @@ import {
 } from 'lucide-react';
 
 // Supabase 연결
-const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
-const supabaseKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
+const supabaseUrl = "https://dlxyvgjvpahujjeypfrt.supabase.co";
+const supabaseKey = "sb_publishable_2u4XtCZHGMUqDJGI9cs0RQ_x6hYAqTi";
 const supabase = (supabaseUrl && supabaseKey) ? createClient(supabaseUrl, supabaseKey) : null;
 
 // 관리자 비밀번호 (원하는 비밀번호로 변경 가능)
