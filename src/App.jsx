@@ -540,7 +540,7 @@ export default function App() {
 
       {/* 관리자 모드 상태 배너 */}
       {isAdmin && (
-        <div className="bg-[#FFF39A] text-[#12533C] border-b border-[#E5D77A] px-4 py-2 text-xs font-bold flex items-center justify-center gap-3">
+        <div className="bg-[#E3AD97] text-[#12533C] border-b border-[#E5D77A] px-4 py-2 text-xs font-bold flex items-center justify-center gap-3">
           <span className="flex items-center gap-1"><Unlock className="w-3.5 h-3.5" /> 관리자 모드 활성화됨</span>
           <span className="font-normal text-[#384D43]">표지 사진 교체, 활동 피드 업로드, 도서 추가 및 노션 기록 편집이 가능합니다.</span>
           <button onClick={() => setIsAdmin(false)} className="underline ml-2">종료</button>
@@ -602,7 +602,7 @@ export default function App() {
                         }
                       }}
                       className={`relative h-56 sm:h-64 rounded-2xl overflow-hidden bg-[#0E4330] border border-white/15 ${
-                        isAdmin ? 'cursor-pointer ring-2 ring-[#FFF39A]' : ''
+                        isAdmin ? 'cursor-pointer ring-2 ring-[#E3AD97]' : ''
                       }`}
                     >
                       {p1.image_url ? (
@@ -616,7 +616,7 @@ export default function App() {
                         </div>
                       )}
                       {isAdmin && (
-                        <div className="absolute top-3 right-3 px-2.5 py-1 rounded-lg bg-[#FFF39A] text-[#12533C] text-xs font-bold flex items-center gap-1 shadow">
+                        <div className="absolute top-3 right-3 px-2.5 py-1 rounded-lg bg-[#E3AD97] text-[#12533C] text-xs font-bold flex items-center gap-1 shadow">
                           <Camera className="w-3.5 h-3.5" /> 사진·문구 수정
                         </div>
                       )}
@@ -638,7 +638,7 @@ export default function App() {
                           }
                         }}
                         className={`relative h-36 rounded-2xl overflow-hidden bg-[#0E4330] border border-white/15 ${
-                          isAdmin ? 'cursor-pointer ring-2 ring-[#FFF39A]' : ''
+                          isAdmin ? 'cursor-pointer ring-2 ring-[#E3AD97]' : ''
                         }`}
                       >
                         {photo.image_url ? (
@@ -655,7 +655,7 @@ export default function App() {
                           </div>
                         )}
                         {isAdmin && (
-                          <div className="absolute top-2 right-2 p-1.5 rounded-lg bg-[#FFF39A] text-[#12533C] shadow">
+                          <div className="absolute top-2 right-2 p-1.5 rounded-lg bg-[#E3AD97] text-[#12533C] shadow">
                             <Camera className="w-3.5 h-3.5" />
                           </div>
                         )}
@@ -1126,9 +1126,9 @@ export default function App() {
                       onChange={(e) => setNewReview({ ...newReview, rating: e.target.value })}
                       className="w-full px-3.5 py-2.5 rounded-xl border border-[#DCD6C8] bg-[#FAF8F4] text-sm focus:outline-none focus:border-[#12533C]"
                     >
-                      <option value={5}>★★★★★ (5점 - 인생 책!)</option>
+                      <option value={5}>★★★★★ (5점 - 인생 책)</option>
                       <option value={4}>★★★★☆ (4점 - 추천해요)</option>
-                      <option value={3}>★★★☆☆ (3점 - 흥미로웠어요)</option>
+                      <option value={3}>★★★☆☆ (3점 - 무난해요)</option>
                       <option value={2}>★★☆☆☆ (2점 - 아쉬웠어요)</option>
                       <option value={1}>★☆☆☆☆ (1점 - 취향이 아니었어요)</option>
                     </select>
