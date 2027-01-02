@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { createClient } from '@supabase/supabase-js';
 import {
   BookOpen, MessageSquare, Sparkles, Calendar, MapPin,
-  Users, Heart, Star, Plus, Search, HelpCircle,
+  Heart, Star, Plus, Search, HelpCircle,
   ChevronDown, ChevronUp, ChevronLeft, ChevronRight,
   Send, Trash2, CheckCircle2, Bookmark, Quote,
   ArrowRight, ArrowLeft, X, Loader2, Lock, Unlock,
@@ -14,7 +14,7 @@ const supabaseUrl = "https://dlxyvgjvpahujjeypfrt.supabase.co";
 const supabaseKey = "sb_publishable_2u4XtCZHGMUqDJGI9cs0RQ_x6hYAqTi";
 const supabase = (supabaseUrl && supabaseKey) ? createClient(supabaseUrl, supabaseKey) : null;
 
-// 관리자 비밀번호 (원하는 비밀번호로 변경 가능)
+// 관리자 비밀번호
 const ADMIN_PASSWORD = 'mnbpou33!';
 
 // 8개 활동 트랙 기본 정보
@@ -92,10 +92,12 @@ const FAQS = [
   { q: '가입비와 지원 방법이 궁금합니다.', a: '가입비는 신규 20,000원 / 기존 부원 15,000원이며, 전액 활동비·다과·문집 제작에 사용됩니다. 상단 "상시모집 안내" 버튼을 통해 바로 지원하실 수 있습니다.' }
 ];
 
+// 폴라로이드 4장 기본 데이터
 const DEFAULT_HERO = [
-  { slot: 1, image_url: '/pic1.jpg', caption: '제1학생회관 211호 · 교내외 카페 모임' },
-  { slot: 2, image_url: '', caption: '정기독서 & 단편소설 토론' },
-  { slot: 3, image_url: '', caption: '사일런트 북클럽 & 문집 활동' }
+  { slot: 1, image_url: '/pic1.jpg', caption: '주간 독서활동' },
+  { slot: 2, image_url: '/pic2.jpg', caption: '정기독서 토론' },
+  { slot: 3, image_url: '/pic3.jpg', caption: 'stbc 붕피 나들이' },
+  { slot: 4, image_url: '', caption: '함께 머무는 시간' }
 ];
 
 export default function App() {
@@ -109,7 +111,7 @@ export default function App() {
   const [reviews, setReviews] = useState([]);
   const [loading, setLoading] = useState(true);
 
-  // 표지 사진 관리자 편집 모달
+  // 표지 폴라로이드 관리자 편집 모달
   const [editingHeroSlot, setEditingHeroSlot] = useState(null);
   const [heroCaptionInput, setHeroCaptionInput] = useState('');
   const [uploadingMedia, setUploadingMedia] = useState(false);
@@ -170,7 +172,13 @@ export default function App() {
       supabase.from('reviews').select('*, comments(*)').order('created_at', { ascending: false })
     ]);
 
-    if (heroRes.data && heroRes.data.length > 0) setHeroPhotos(heroRes.data);
+    if (heroRes.data && heroRes.data.length > 0) {
+      const merged = [1, 2, 3, 4].map(slotNum => {
+        const found = heroRes.data.find(item => item.slot === slotNum);
+        return found || DEFAULT_HERO[slotNum - 1];
+      });
+      setHeroPhotos(merged);
+    }
     if (actRes.data) setActivityPhotos(actRes.data);
     if (booksRes.data) setBooks(booksRes.data);
     if (revRes.data) setReviews(revRes.data);
@@ -208,7 +216,7 @@ export default function App() {
     const fileName = `${folder}/${Date.now()}_${Math.random().toString(36).substring(2, 8)}.${ext}`;
     const { error } = await supabase.storage.from('stbc-media').upload(fileName, file);
     if (error) {
-      alert('파일 업로드 실패 (Supabase Storage에 stbc-media 버킷이 있는지 확인해 주세요): ' + error.message);
+      alert('파일 업로드 실패: ' + error.message);
       return null;
     }
     const { data } = supabase.storage.from('stbc-media').getPublicUrl(fileName);
@@ -229,7 +237,7 @@ export default function App() {
     }
   };
 
-  // 1. 표지 메인 사진 3칸 업로드 & 캡션 저장
+  // 1. 표지 폴라로이드 사진 4칸 업로드 & 손글씨 캡션 저장
   const handleHeroPhotoUpload = async (e) => {
     const file = e.target.files?.[0];
     if (!file || !editingHeroSlot) return;
@@ -412,7 +420,7 @@ export default function App() {
     setSubmitting(false);
   };
 
-  // 5. STBC의 책장(감상평) CRUD
+  // 5. STBC의 책장(감상평) CRUD — 관리자는 비밀번호 없이 즉시 삭제 가능
   const handleAddReview = async (e) => {
     e.preventDefault();
     if (!newReview.bookTitle.trim() || !newReview.content.trim() || !newReview.nickname.trim() || !supabase) return;
@@ -443,6 +451,13 @@ export default function App() {
   };
 
   const handleDeleteReview = async (review) => {
+    if (isAdmin) {
+      if (!window.confirm(`[관리자 권한] "${review.book_title}" 감상평을 바로 삭제할까요?`)) return;
+      await supabase.from('reviews').delete().eq('id', review.id);
+      setReviews(reviews.filter(r => r.id !== review.id));
+      return;
+    }
+
     const inputPw = window.prompt('작성 시 설정한 비밀번호를 입력하세요:');
     if (inputPw === null) return;
     if (inputPw === review.password || inputPw === ADMIN_PASSWORD) {
@@ -453,17 +468,38 @@ export default function App() {
     }
   };
 
+  // 댓글 작성 & 삭제 (관리자 즉시 삭제 + 작성자 비밀번호 삭제)
   const handleAddComment = async (reviewId) => {
     const input = commentInputs[reviewId];
     if (!input || !input.text?.trim() || !supabase) return;
     const { error } = await supabase.from('comments').insert([{
       review_id: reviewId,
       nickname: input.nickname?.trim() || '익명 부원',
-      content: input.text.trim()
+      content: input.text.trim(),
+      password: input.password?.trim() || '1234'
     }]);
     if (!error) {
       await fetchAllData();
-      setCommentInputs({ ...commentInputs, [reviewId]: { nickname: '', text: '' } });
+      setCommentInputs({ ...commentInputs, [reviewId]: { nickname: '', password: '', text: '' } });
+    }
+  };
+
+  const handleDeleteComment = async (comment) => {
+    if (!supabase) return;
+    if (isAdmin) {
+      if (!window.confirm('[관리자 권한] 이 댓글을 바로 삭제할까요?')) return;
+      await supabase.from('comments').delete().eq('id', comment.id);
+      await fetchAllData();
+      return;
+    }
+
+    const inputPw = window.prompt('댓글 작성 시 입력한 비밀번호를 입력하세요:');
+    if (inputPw === null) return;
+    if (inputPw === (comment.password || '1234') || inputPw === ADMIN_PASSWORD) {
+      await supabase.from('comments').delete().eq('id', comment.id);
+      await fetchAllData();
+    } else {
+      alert('비밀번호가 일치하지 않습니다.');
     }
   };
 
@@ -482,18 +518,111 @@ export default function App() {
 
   const getHeroSlot = (slotNum) => heroPhotos.find(p => p.slot === slotNum) || DEFAULT_HERO[slotNum - 1];
 
+  // 폴라로이드 4장 자유 배치 스타일 (기울기, 위치, 차라라락 딜레이)
+  const polaroidConfigs = [
+    {
+      slot: 1,
+      wrapperClass: 'col-span-6 sm:col-span-6 -rotate-3 hover:rotate-0 z-10',
+      imgHeight: 'h-36 sm:h-44',
+      delay: '0.2s'
+    },
+    {
+      slot: 2,
+      wrapperClass: 'col-span-6 sm:col-span-6 rotate-3 translate-y-3 hover:rotate-0 z-20',
+      imgHeight: 'h-36 sm:h-44',
+      delay: '0.4s'
+    },
+    {
+      slot: 3,
+      wrapperClass: 'col-span-6 sm:col-span-6 rotate-2 -translate-y-1 hover:rotate-0 z-20',
+      imgHeight: 'h-36 sm:h-44',
+      delay: '0.6s'
+    },
+    {
+      slot: 4,
+      wrapperClass: 'col-span-6 sm:col-span-6 -rotate-2 translate-y-2 hover:rotate-0 z-10',
+      imgHeight: 'h-36 sm:h-44',
+      delay: '0.8s'
+    }
+  ];
+
   return (
-    <div className="min-h-screen bg-[#F6F4EE] text-[#1D2420] font-sans selection:bg-[#FFF39A]">
+    <div className="min-h-screen bg-[#F6E9E3] text-[#1D2420] font-sans selection:bg-[#E3AD97]">
+      {/* 나눔손글씨 폰트 & PPT 슬라이드 / 폴라로이드 차라라락 애니메이션 CSS */}
+      <style>{`
+        @import url('https://fonts.googleapis.com/css2?family=Nanum+Pen+Script&display=swap');
+
+        .font-handwriting {
+          font-family: 'Nanum Pen Script', cursive, sans-serif;
+        }
+
+        @keyframes slideInFromLeft {
+          0% {
+            opacity: 0;
+            transform: translateX(-64px);
+          }
+          100% {
+            opacity: 1;
+            transform: translateX(0);
+          }
+        }
+
+        @keyframes slideInFromRight {
+          0% {
+            opacity: 0;
+            transform: translateX(64px);
+          }
+          100% {
+            opacity: 1;
+            transform: translateX(0);
+          }
+        }
+
+        @keyframes polaroidDeal {
+          0% {
+            opacity: 0;
+            transform: translateY(-40px) scale(0.82) rotate(12deg);
+          }
+          70% {
+            opacity: 1;
+            transform: translateY(4px) scale(1.03);
+          }
+          100% {
+            opacity: 1;
+          }
+        }
+
+        .anim-slide-left-1 {
+          opacity: 0;
+          animation: slideInFromLeft 0.75s cubic-bezier(0.22, 1, 0.36, 1) 0.15s forwards;
+        }
+        .anim-slide-right-2 {
+          opacity: 0;
+          animation: slideInFromRight 0.75s cubic-bezier(0.22, 1, 0.36, 1) 0.95s forwards;
+        }
+        .anim-slide-left-3 {
+          opacity: 0;
+          animation: slideInFromLeft 0.75s cubic-bezier(0.22, 1, 0.36, 1) 1.75s forwards;
+        }
+        .anim-polaroid {
+          opacity: 0;
+          animation: polaroidDeal 0.65s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+        }
+      `}</style>
+
       {/* 상단 내비게이션 헤더 */}
-      <header className="sticky top-0 z-30 bg-[#F6F4EE]/95 backdrop-blur-md border-b border-[#E4E0D5]">
+      <header className="sticky top-0 z-30 bg-[#FAF8F3]/95 backdrop-blur-md border-b border-[#E3AD97]/50 shadow-2xs">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
           <div
             className="flex items-center gap-2.5 cursor-pointer"
             onClick={() => { setActiveTab('about'); setSelectedBookDetail(null); }}
           >
-            <div className="w-9 h-9 rounded-xl bg-[#12533C] text-[#FFF39A] flex items-center justify-center shadow-sm">
-              <BookOpen className="w-5 h-5" />
-            </div>
+            <img
+              src="/logo.png"
+              alt="ST BOOK CLUB 로고"
+              onError={(e) => { e.currentTarget.style.display = 'none'; }}
+              className="w-9 h-9 rounded-full object-cover shadow-xs border border-[#12533C]/15 bg-[#12533C]"
+            />
             <div>
               <span className="font-extrabold text-lg tracking-tight text-[#12533C]">ST BOOK CLUB</span>
               <span className="hidden lg:inline-block ml-2 text-xs font-medium text-[#6C736E]">서울과학기술대학교 중앙 독서동아리</span>
@@ -513,13 +642,13 @@ export default function App() {
                 className={`px-3.5 py-2 rounded-xl text-sm font-semibold transition-all flex items-center gap-1.5 ${
                   activeTab === tab.id
                     ? 'bg-[#12533C] text-white shadow-sm'
-                    : 'text-[#4F5852] hover:bg-[#EAE6DC]'
+                    : 'text-[#4F5852] hover:bg-[#F3E2DA]'
                 }`}
               >
                 {tab.label}
                 {tab.badge !== undefined && (
                   <span className={`text-xs px-1.5 py-0.5 rounded-full ${
-                    activeTab === tab.id ? 'bg-white/20 text-white' : 'bg-[#E2DDD1] text-[#4F5852]'
+                    activeTab === tab.id ? 'bg-white/20 text-white' : 'bg-[#E3AD97]/40 text-[#3B2A22]'
                   }`}>
                     {tab.badge}
                   </span>
@@ -530,7 +659,7 @@ export default function App() {
 
           <button
             onClick={() => setIsApplyModalOpen(true)}
-            className="hidden md:flex items-center gap-1.5 bg-[#F2B8A2] hover:bg-[#E8A78E] text-[#2A1D17] text-sm font-bold px-4 py-2 rounded-full shadow-sm transition-all"
+            className="hidden md:flex items-center gap-1.5 bg-[#E3AD97] hover:bg-[#D99B82] text-[#2A1D17] text-sm font-bold px-4 py-2 rounded-full shadow-sm transition-all"
           >
             <Sparkles className="w-4 h-4" />
             상시모집 안내
@@ -540,29 +669,29 @@ export default function App() {
 
       {/* 관리자 모드 상태 배너 */}
       {isAdmin && (
-        <div className="bg-[#E3AD97] text-[#12533C] border-b border-[#E5D77A] px-4 py-2 text-xs font-bold flex items-center justify-center gap-3">
-          <span className="flex items-center gap-1"><Unlock className="w-3.5 h-3.5" /> 관리자 모드 활성화됨</span>
-          <span className="font-normal text-[#384D43]">표지 사진 교체, 활동 피드 업로드, 도서 추가 및 노션 기록 편집이 가능합니다.</span>
-          <button onClick={() => setIsAdmin(false)} className="underline ml-2">종료</button>
+        <div className="bg-[#E3AD97] text-[#1D2420] border-b border-[#D1957D] px-4 py-2 text-xs font-bold flex items-center justify-center gap-3">
+          <span className="flex items-center gap-1"><Unlock className="w-3.5 h-3.5 text-[#12533C]" /> 관리자 모드 활성화됨</span>
+          <span className="font-normal text-[#2D2420]">폴라로이드 4장 교체, 활동 피드 업로드, 도서 추가, 노션 편집 및 감상평·댓글 즉시 삭제가 가능합니다.</span>
+          <button onClick={() => setIsAdmin(false)} className="underline ml-2 text-[#12533C]">종료</button>
         </div>
       )}
 
       {/* 히어로(표지) 섹션: '동아리 소개' 탭에서만 표시 */}
       {activeTab === 'about' && (
-        <section className="bg-[#12533C] text-white border-b border-[#0D3E2D]">
+        <section className="bg-[#12533C] text-white border-b border-[#0D3E2D] overflow-hidden">
           <div className="max-w-6xl mx-auto px-4 sm:px-6 py-14 sm:py-20">
-            <div className="grid lg:grid-cols-12 gap-10 items-center">
-              {/* 좌측 텍스트 & 줄 간격 여유 있게 조정 */}
-              <div className="lg:col-span-7">
+            <div className="grid lg:grid-cols-12 gap-10 lg:gap-8 items-center">
+              {/* 좌측: PPT 슬라이드 순차 등장 애니메이션 타이틀 & 버튼 */}
+              <div className="lg:col-span-6">
                 <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/10 text-[#E5E7EB] text-xs font-semibold mb-6">
-                  <BookOpen className="w-3.5 h-3.5 text-[#F2B8A2]" />
+                  <BookOpen className="w-3.5 h-3.5 text-[#E3AD97]" />
                   서울과학기술대학교 유일 중앙 독서동아리
                 </div>
 
                 <h1 className="text-3xl sm:text-5xl font-extrabold tracking-tight leading-[1.35] sm:leading-[1.38] mb-6">
-                  <span className="block">각자의 속도로 읽고,</span>
-                  <span className="block text-[#F2B8A2] mt-1">함께 머물며 이야기하는</span>
-                  <span className="block mt-1">ST BOOK CLUB</span>
+                  <span className="block anim-slide-left-1">각자의 속도로 읽고,</span>
+                  <span className="block text-[#E3AD97] mt-1 anim-slide-right-2">함께 머물며 이야기하는</span>
+                  <span className="block mt-1 anim-slide-left-3">ST BOOK CLUB</span>
                 </h1>
 
                 <p className="text-sm sm:text-base text-white/85 leading-relaxed mb-8 max-w-xl">
@@ -573,90 +702,68 @@ export default function App() {
                 <div className="flex flex-wrap items-center gap-3">
                   <button
                     onClick={() => { setActiveTab('reviews'); setIsWriteOpen(true); }}
-                    className="flex items-center gap-2 bg-[#F2B8A2] hover:bg-[#E8A78E] text-[#231915] font-bold px-6 py-3.5 rounded-xl shadow-sm transition-all"
+                    className="flex items-center gap-2 bg-[#E3AD97] hover:bg-[#D99B82] text-[#231915] font-bold px-6 py-3.5 rounded-xl shadow-sm transition-all"
                   >
                     <Plus className="w-5 h-5" />
                     STBC의 책장 기록하기
                   </button>
-                  <button
-                    onClick={() => setActiveTab('reviews')}
+                  <a
+                    href="https://www.instagram.com/stbookclub_"
+                    target="_blank"
+                    rel="noreferrer"
                     className="flex items-center gap-2 bg-white/10 hover:bg-white/20 text-white border border-white/20 font-semibold px-6 py-3.5 rounded-xl transition-all"
                   >
-                    부원 책장 둘러보기
-                    <ArrowRight className="w-4 h-4" />
-                  </button>
+                    stbookclub_ 둘러보기
+                    <ExternalLink className="w-4 h-4" />
+                  </a>
                 </div>
               </div>
 
-              {/* 우측 메인 사진 3칸 (관리자 직접 교체 가능) */}
-              <div className="lg:col-span-5 space-y-3">
-                {/* 1번 큰 사진 */}
-                {(() => {
-                  const p1 = getHeroSlot(1);
-                  return (
-                    <div
-                      onClick={() => {
-                        if (isAdmin) {
-                          setEditingHeroSlot(p1);
-                          setHeroCaptionInput(p1.caption || '');
-                        }
-                      }}
-                      className={`relative h-56 sm:h-64 rounded-2xl overflow-hidden bg-[#0E4330] border border-white/15 ${
-                        isAdmin ? 'cursor-pointer ring-2 ring-[#E3AD97]' : ''
-                      }`}
-                    >
-                      {p1.image_url ? (
-                        <img src={p1.image_url} alt={p1.caption} className="w-full h-full object-cover" />
-                      ) : (
-                        <div className="w-full h-full flex items-center justify-center text-white/40 text-xs">사진을 등록해 주세요</div>
-                      )}
-                      {p1.caption && (
-                        <div className="absolute left-3 bottom-3 px-3 py-1 rounded-lg bg-black/60 text-white text-xs font-medium backdrop-blur-xs">
-                          {p1.caption}
-                        </div>
-                      )}
-                      {isAdmin && (
-                        <div className="absolute top-3 right-3 px-2.5 py-1 rounded-lg bg-[#E3AD97] text-[#12533C] text-xs font-bold flex items-center gap-1 shadow">
-                          <Camera className="w-3.5 h-3.5" /> 사진·문구 수정
-                        </div>
-                      )}
-                    </div>
-                  );
-                })()}
-
-                {/* 2번, 3번 작은 사진 */}
-                <div className="grid grid-cols-2 gap-3">
-                  {[2, 3].map((slotNum) => {
-                    const photo = getHeroSlot(slotNum);
+              {/* 우측: 각진 흰 테두리 폴라로이드 4장 자유 배치 + 나눔손글씨 캡션 + 차라라락 애니메이션 */}
+              <div className="lg:col-span-6">
+                <div className="grid grid-cols-12 gap-3 sm:gap-4 p-2 sm:p-4">
+                  {polaroidConfigs.map((cfg) => {
+                    const photo = getHeroSlot(cfg.slot);
                     return (
                       <div
-                        key={slotNum}
+                        key={cfg.slot}
+                        style={{ animationDelay: cfg.delay }}
                         onClick={() => {
                           if (isAdmin) {
                             setEditingHeroSlot(photo);
                             setHeroCaptionInput(photo.caption || '');
                           }
                         }}
-                        className={`relative h-36 rounded-2xl overflow-hidden bg-[#0E4330] border border-white/15 ${
+                        className={`${cfg.wrapperClass} anim-polaroid bg-white p-2.5 pb-4 shadow-xl transition-transform duration-300 rounded-none relative ${
                           isAdmin ? 'cursor-pointer ring-2 ring-[#E3AD97]' : ''
                         }`}
                       >
-                        {photo.image_url ? (
-                          <img src={photo.image_url} alt={photo.caption} className="w-full h-full object-cover" />
-                        ) : (
-                          <div className="w-full h-full flex flex-col items-center justify-center text-white/45 text-xs gap-1">
-                            <BookOpen className="w-4 h-4 opacity-60" />
-                            <span>{isAdmin ? '클릭하여 사진 업로드' : 'ST BOOK CLUB'}</span>
-                          </div>
-                        )}
-                        {photo.caption && (
-                          <div className="absolute left-2.5 bottom-2.5 right-2.5 truncate px-2 py-0.5 rounded bg-black/55 text-white text-[11px]">
-                            {photo.caption}
-                          </div>
-                        )}
+                        {/* 각진 사진 영역 (rounded 없음) */}
+                        <div className={`w-full ${cfg.imgHeight} bg-[#EAE6DF] overflow-hidden rounded-none`}>
+                          {photo.image_url ? (
+                            <img
+                              src={photo.image_url}
+                              alt={photo.caption || `활동 사진 ${cfg.slot}`}
+                              className="w-full h-full object-cover rounded-none"
+                            />
+                          ) : (
+                            <div className="w-full h-full flex flex-col items-center justify-center text-[#8C857B] text-xs gap-1">
+                              <Camera className="w-5 h-5 opacity-60" />
+                              <span>{isAdmin ? '클릭해 사진 추가' : 'ST BOOK CLUB'}</span>
+                            </div>
+                          )}
+                        </div>
+
+                        {/* 폴라로이드 하단 흰 여백 + 나눔손글씨 캡션 */}
+                        <div className="pt-2.5 px-1 text-center">
+                          <p className="font-handwriting text-xl sm:text-2xl text-[#222624] leading-none truncate">
+                            {photo.caption || 'ST BOOK CLUB'}
+                          </p>
+                        </div>
+
                         {isAdmin && (
-                          <div className="absolute top-2 right-2 p-1.5 rounded-lg bg-[#E3AD97] text-[#12533C] shadow">
-                            <Camera className="w-3.5 h-3.5" />
+                          <div className="absolute top-1.5 right-1.5 px-2 py-0.5 bg-[#E3AD97] text-[#1D2420] text-[11px] font-bold flex items-center gap-1 shadow">
+                            <Camera className="w-3 h-3" /> 수정
                           </div>
                         )}
                       </div>
@@ -666,21 +773,21 @@ export default function App() {
               </div>
             </div>
 
-            {/* 하단 요약 바 (요청하신 독서활동 문구 반영) */}
-            <div className="grid sm:grid-cols-3 gap-6 mt-12 pt-8 border-t border-white/15">
-              <div>
-                <div className="text-xl sm:text-2xl font-extrabold">제1학생회관 211호</div>
-                <div className="text-xs text-white/70 mt-1">동아리방 및 도서 대여</div>
+            {/* 하단 요약 바 (3열 균등 간격 정렬) */}
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-6 md:gap-8 mt-14 pt-8 border-t border-white/15">
+              <div className="flex flex-col justify-start">
+                <div className="text-xl sm:text-2xl font-extrabold tracking-tight">제1학생회관 211호</div>
+                <div className="text-xs sm:text-sm text-white/75 mt-1.5">동아리방 및 도서 대여</div>
               </div>
-              <div>
-                <div className="text-xl sm:text-2xl font-extrabold">독서활동</div>
-                <div className="text-xs text-white/75 mt-1 leading-relaxed">
+              <div className="flex flex-col justify-start md:border-l md:border-white/10 md:pl-8">
+                <div className="text-xl sm:text-2xl font-extrabold tracking-tight">독서활동</div>
+                <div className="text-xs sm:text-sm text-white/75 mt-1.5 leading-relaxed">
                   정기독서 · 우독서 · 우책소 · 사일런트 북클럽 · 미니정기독서 · 심화 독서 프로젝트
                 </div>
               </div>
-              <div>
-                <div className="text-xl sm:text-2xl font-extrabold">{reviews.length}권</div>
-                <div className="text-xs text-white/70 mt-1">STBC의 책장 누적 기록</div>
+              <div className="flex flex-col justify-start md:border-l md:border-white/10 md:pl-8">
+                <div className="text-xl sm:text-2xl font-extrabold tracking-tight">{reviews.length}권</div>
+                <div className="text-xs sm:text-sm text-white/75 mt-1.5">STBC의 책장 누적 기록</div>
               </div>
             </div>
           </div>
@@ -695,9 +802,9 @@ export default function App() {
             <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
               <div>
                 <h2 className="text-2xl sm:text-3xl font-extrabold text-[#1D2420]">ST BOOK CLUB은 이렇게 활동합니다</h2>
-                <p className="text-sm text-[#636B66] mt-1">카드를 클릭하면 실제 활동 사진 피드와 소개를 슬라이드로 볼 수 있습니다.</p>
+                <p className="text-sm text-[#5A524E] mt-1">카드를 클릭하면 실제 활동 사진 피드와 소개를 슬라이드로 볼 수 있습니다.</p>
               </div>
-              <span className="text-xs font-medium text-[#636B66]">원하는 요일과 활동만 골라 자유롭게 참여할 수 있습니다.</span>
+              <span className="text-xs font-medium text-[#5A524E]">원하는 요일과 활동만 골라 자유롭게 참여할 수 있습니다.</span>
             </div>
 
             <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-5">
@@ -711,7 +818,7 @@ export default function App() {
                       setSlideIndex(0);
                       setEditingFeedCaption(false);
                     }}
-                    className="group cursor-pointer bg-white rounded-2xl border border-[#E4E0D5] hover:border-[#12533C] p-6 flex flex-col justify-between shadow-xs hover:shadow-md transition-all"
+                    className="group cursor-pointer bg-white rounded-2xl border border-[#E3AD97]/60 hover:border-[#12533C] p-6 flex flex-col justify-between shadow-xs hover:shadow-md transition-all"
                   >
                     <div>
                       <div className="flex items-center justify-between gap-2 mb-4">
@@ -730,13 +837,13 @@ export default function App() {
                       </p>
                     </div>
 
-                    <div className="mt-6 pt-4 border-t border-[#F0EDE4] space-y-1.5 text-xs text-[#68706B]">
+                    <div className="mt-6 pt-4 border-t border-[#F4EAE5] space-y-1.5 text-xs text-[#68706B]">
                       <div className="flex items-center gap-1.5">
                         <Calendar className="w-3.5 h-3.5 text-[#12533C] shrink-0" />
                         <span>{act.schedule}</span>
                       </div>
                       <div className="flex items-center gap-1.5">
-                        <MapPin className="w-3.5 h-3.5 text-[#D97736] shrink-0" />
+                        <MapPin className="w-3.5 h-3.5 text-[#C97B5E] shrink-0" />
                         <span>{act.place}</span>
                       </div>
                     </div>
@@ -753,7 +860,7 @@ export default function App() {
             <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8">
               <div>
                 <h2 className="text-2xl sm:text-3xl font-extrabold text-[#1D2420] mb-2">함께 읽은 책</h2>
-                <p className="text-sm text-[#636B66]">정기독서와 주간 모임, 심화 프로젝트에서 부원들과 함께 읽고 이야기를 나눈 도서입니다.</p>
+                <p className="text-sm text-[#5A524E]">정기독서와 주간 모임, 심화 프로젝트에서 부원들과 함께 읽고 이야기를 나눈 도서입니다.</p>
               </div>
 
               {isAdmin && (
@@ -767,15 +874,14 @@ export default function App() {
             </div>
 
             {loading ? (
-              <div className="text-center py-16 text-[#636B66] flex flex-col items-center gap-2">
+              <div className="text-center py-16 text-[#5A524E] flex flex-col items-center gap-2">
                 <Loader2 className="w-6 h-6 animate-spin text-[#12533C]" />
                 <span>도서 목록을 불러오는 중입니다...</span>
               </div>
             ) : (
               <div className="grid md:grid-cols-2 gap-6">
                 {books.map((book) => (
-                  <div key={book.id} className="bg-white rounded-2xl border border-[#E4E0D5] p-6 flex gap-5 shadow-xs hover:shadow-md transition-all relative">
-                    {/* 책 표지 (이미지 또는 컬러 표지) */}
+                  <div key={book.id} className="bg-white rounded-2xl border border-[#E3AD97]/60 p-6 flex gap-5 shadow-xs hover:shadow-md transition-all relative">
                     <div className={`w-24 sm:w-28 h-36 shrink-0 rounded-xl overflow-hidden ${book.color || 'bg-[#12533C]'} text-white flex flex-col justify-between shadow-inner`}>
                       {book.cover_url ? (
                         <img src={book.cover_url} alt={book.title} className="w-full h-full object-cover" />
@@ -787,18 +893,17 @@ export default function App() {
                       )}
                     </div>
 
-                    {/* 책 정보 및 연결 버튼 */}
                     <div className="flex-1 flex flex-col justify-between">
                       <div>
                         <div className="flex items-center justify-between gap-2 mb-2">
-                          <span className="text-xs font-bold px-2.5 py-0.5 rounded-md bg-[#F7E5D8] text-[#7A3E1D]">
+                          <span className="text-xs font-bold px-2.5 py-0.5 rounded-md bg-[#E3AD97]/35 text-[#4D2E20]">
                             {book.term}
                           </span>
                           {isAdmin && (
                             <div className="flex items-center gap-1.5">
                               <button
                                 onClick={() => openEditBookModal(book)}
-                                className="p-1.5 rounded-lg bg-[#F0EDE4] hover:bg-[#E2DDD1] text-[#1D2420]"
+                                className="p-1.5 rounded-lg bg-[#F5EBE6] hover:bg-[#EBD9D0] text-[#1D2420]"
                                 title="책 정보 수정"
                               >
                                 <Edit3 className="w-3.5 h-3.5" />
@@ -819,7 +924,7 @@ export default function App() {
                         <p className="text-sm text-[#4F5852] leading-relaxed line-clamp-3">{book.summary}</p>
                       </div>
 
-                      <div className="mt-4 pt-3 border-t border-[#F2EFE8] flex flex-wrap items-center gap-4">
+                      <div className="mt-4 pt-3 border-t border-[#F4EAE5] flex flex-wrap items-center gap-4">
                         <button
                           onClick={() => openNotionDetail(book)}
                           className="text-xs font-extrabold text-[#12533C] hover:underline flex items-center gap-1"
@@ -855,12 +960,10 @@ export default function App() {
               <ArrowLeft className="w-4 h-4" /> 함께 읽은 책 목록으로 돌아가기
             </button>
 
-            <div className="bg-white rounded-3xl border border-[#E4E0D5] shadow-sm overflow-hidden">
-              {/* 노션 상단 커버 바 */}
+            <div className="bg-white rounded-3xl border border-[#E3AD97]/60 shadow-sm overflow-hidden">
               <div className="h-24 bg-gradient-to-r from-[#12533C] to-[#1D6F52]" />
 
               <div className="px-6 sm:px-10 pb-10">
-                {/* 도서 헤더 & 액션 버튼 */}
                 <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 -mt-10 mb-6">
                   <div className="flex items-end gap-4">
                     <div className={`w-20 h-28 rounded-xl overflow-hidden border-4 border-white shadow-md ${selectedBookDetail.color || 'bg-[#12533C]'} text-white flex items-center justify-center p-2 text-center`}>
@@ -886,7 +989,7 @@ export default function App() {
                         setActiveTab('reviews');
                         setIsWriteOpen(true);
                       }}
-                      className="px-4 py-2 rounded-xl bg-[#F2B8A2] hover:bg-[#E8A78E] text-[#231915] text-xs font-bold transition-all"
+                      className="px-4 py-2 rounded-xl bg-[#E3AD97] hover:bg-[#D99B82] text-[#231915] text-xs font-bold transition-all"
                     >
                       + STBC의 책장에 감상평 쓰기
                     </button>
@@ -902,9 +1005,8 @@ export default function App() {
                   </div>
                 </div>
 
-                {/* 노션 속성(Properties) 영역 */}
                 {isEditingNotion ? (
-                  <div className="space-y-5 bg-[#FAF8F4] p-6 rounded-2xl border border-[#E4E0D5]">
+                  <div className="space-y-5 bg-[#FAF5F2] p-6 rounded-2xl border border-[#E3AD97]/50">
                     <div className="grid sm:grid-cols-2 gap-4">
                       <div>
                         <label className="block text-xs font-bold text-[#4F5852] mb-1">진행 시기 / 트랙</label>
@@ -939,7 +1041,6 @@ export default function App() {
                       />
                     </div>
 
-                    {/* PDF 파일 업로드 영역 */}
                     <div className="p-4 rounded-xl bg-white border border-dashed border-[#12533C]/40">
                       <div className="flex flex-wrap items-center justify-between gap-3">
                         <div>
@@ -998,26 +1099,23 @@ export default function App() {
                   </div>
                 ) : (
                   <div className="space-y-6">
-                    {/* 노션 메타 정보 테이블 */}
-                    <div className="grid sm:grid-cols-2 gap-3 p-4 rounded-2xl bg-[#FAF8F4] border border-[#ECE8DD] text-sm">
+                    <div className="grid sm:grid-cols-2 gap-3 p-4 rounded-2xl bg-[#FAF5F2] border border-[#EBDAD2] text-sm">
                       <div className="flex items-center gap-2">
                         <Calendar className="w-4 h-4 text-[#12533C]" />
                         <span className="text-[#7A827D] w-16">진행 시기</span>
                         <span className="font-semibold text-[#1D2420]">{selectedBookDetail.notion_date || '-'}</span>
                       </div>
                       <div className="flex items-center gap-2">
-                        <MapPin className="w-4 h-4 text-[#D97736]" />
+                        <MapPin className="w-4 h-4 text-[#C97B5E]" />
                         <span className="text-[#7A827D] w-16">모임 장소</span>
                         <span className="font-semibold text-[#1D2420]">{selectedBookDetail.notion_place || '-'}</span>
                       </div>
                     </div>
 
-                    {/* 노션 본문 내용 */}
                     <div className="prose max-w-none text-[#262E29] text-sm sm:text-base leading-relaxed whitespace-pre-line bg-white py-2">
                       {selectedBookDetail.notion_content || '아직 작성된 활동 기록이 없습니다.'}
                     </div>
 
-                    {/* 첨부된 PDF 뷰어 및 다운로드 카드 */}
                     {selectedBookDetail.pdf_url && (
                       <div className="pt-4 border-t border-[#ECE8DD] space-y-3">
                         <div className="flex items-center justify-between p-4 rounded-2xl bg-[#F4F7F5] border border-[#D7E3DC]">
@@ -1049,7 +1147,6 @@ export default function App() {
                           </div>
                         </div>
 
-                        {/* 페이지 내 PDF 미리보기 */}
                         <iframe
                           src={selectedBookDetail.pdf_url}
                           title={selectedBookDetail.pdf_name || 'PDF 미리보기'}
@@ -1070,7 +1167,7 @@ export default function App() {
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
               <div>
                 <h2 className="text-2xl sm:text-3xl font-extrabold text-[#1D2420] mb-1">STBC의 책장</h2>
-                <p className="text-sm text-[#636B66]">부원들이 읽은 책의 한 줄 평과 감상을 자유롭게 기록하고 나누는 공간입니다.</p>
+                <p className="text-sm text-[#5A524E]">부원들이 읽은 책의 한 줄 평과 감상을 자유롭게 기록하고 나누는 공간입니다.</p>
               </div>
               <button
                 onClick={() => setIsWriteOpen(!isWriteOpen)}
@@ -1126,9 +1223,9 @@ export default function App() {
                       onChange={(e) => setNewReview({ ...newReview, rating: e.target.value })}
                       className="w-full px-3.5 py-2.5 rounded-xl border border-[#DCD6C8] bg-[#FAF8F4] text-sm focus:outline-none focus:border-[#12533C]"
                     >
-                      <option value={5}>★★★★★ (5점 - 인생 책)</option>
+                      <option value={5}>★★★★★ (5점 - 인생 책!)</option>
                       <option value={4}>★★★★☆ (4점 - 추천해요)</option>
-                      <option value={3}>★★★☆☆ (3점 - 무난해요)</option>
+                      <option value={3}>★★★☆☆ (3점 - 흥미로웠어요)</option>
                       <option value={2}>★★☆☆☆ (2점 - 아쉬웠어요)</option>
                       <option value={1}>★☆☆☆☆ (1점 - 취향이 아니었어요)</option>
                     </select>
@@ -1179,19 +1276,19 @@ export default function App() {
                 type="text" placeholder="책 제목, 지은이, 작성자 또는 내용으로 검색..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full pl-11 pr-4 py-3 rounded-xl bg-white border border-[#E4E0D5] text-sm focus:outline-none focus:border-[#12533C]"
+                className="w-full pl-11 pr-4 py-3 rounded-xl bg-white border border-[#E3AD97]/60 text-sm focus:outline-none focus:border-[#12533C]"
               />
             </div>
 
             {loading ? (
-              <div className="text-center py-16 text-[#636B66] flex flex-col items-center gap-2">
+              <div className="text-center py-16 text-[#5A524E] flex flex-col items-center gap-2">
                 <Loader2 className="w-6 h-6 animate-spin text-[#12533C]" />
                 <span>책장에서 감상평을 불러오는 중입니다...</span>
               </div>
             ) : (
               <div className="space-y-5">
                 {filteredReviews.length === 0 ? (
-                  <div className="text-center py-16 bg-white rounded-2xl border border-[#E4E0D5] text-[#636B66]">
+                  <div className="text-center py-16 bg-white rounded-2xl border border-[#E3AD97]/60 text-[#636B66]">
                     아직 등록된 감상평이 없습니다. 첫 번째 감상평을 남겨보세요!
                   </div>
                 ) : (
@@ -1199,7 +1296,7 @@ export default function App() {
                     const isExpanded = expandedReviewId === review.id;
                     const commentsList = review.comments || [];
                     return (
-                      <article key={review.id} className="bg-white rounded-2xl border border-[#E4E0D5] p-6 shadow-xs">
+                      <article key={review.id} className="bg-white rounded-2xl border border-[#E3AD97]/60 p-6 shadow-xs">
                         <div className="flex flex-wrap items-start justify-between gap-2 mb-3">
                           <div>
                             <div className="flex items-center gap-2 flex-wrap">
@@ -1215,14 +1312,18 @@ export default function App() {
                           <div className="flex items-center gap-3 text-xs text-[#7A827D]">
                             <span className="font-bold text-[#12533C] bg-[#E9F1ED] px-2.5 py-1 rounded-md">{review.nickname}</span>
                             <span>{new Date(review.created_at).toLocaleDateString('ko-KR')}</span>
-                            <button onClick={() => handleDeleteReview(review)} title="삭제" className="text-stone-400 hover:text-red-500 transition-colors">
+                            <button
+                              onClick={() => handleDeleteReview(review)}
+                              title={isAdmin ? '관리자 권한으로 즉시 삭제' : '감상평 삭제'}
+                              className={`p-1 rounded transition-colors ${isAdmin ? 'text-red-500 hover:bg-red-50' : 'text-stone-400 hover:text-red-500'}`}
+                            >
                               <Trash2 className="w-4 h-4" />
                             </button>
                           </div>
                         </div>
 
                         {review.quote && (
-                          <blockquote className="my-3 px-4 py-3 rounded-xl bg-[#FAF8F4] border-l-4 border-[#12533C] text-sm italic text-[#3F4742] flex gap-2">
+                          <blockquote className="my-3 px-4 py-3 rounded-xl bg-[#FAF5F2] border-l-4 border-[#12533C] text-sm italic text-[#3F4742] flex gap-2">
                             <Quote className="w-4 h-4 text-[#12533C] shrink-0 mt-0.5" />
                             <span>{review.quote}</span>
                           </blockquote>
@@ -1230,7 +1331,7 @@ export default function App() {
 
                         <p className="text-[#1D2420] text-sm sm:text-base leading-relaxed whitespace-pre-line mt-3">{review.content}</p>
 
-                        <div className="flex items-center gap-4 mt-5 pt-4 border-t border-[#F0EDE4]">
+                        <div className="flex items-center gap-4 mt-5 pt-4 border-t border-[#F4EAE5]">
                           <button
                             onClick={() => handleLike(review)}
                             className="flex items-center gap-1.5 text-xs font-bold text-[#545D57] hover:text-rose-600 transition-colors"
@@ -1248,11 +1349,20 @@ export default function App() {
                         </div>
 
                         {(isExpanded || commentsList.length > 0) && (
-                          <div className="mt-4 bg-[#FAF8F4] rounded-xl p-4 space-y-3">
+                          <div className="mt-4 bg-[#FAF5F2] rounded-xl p-4 space-y-3 border border-[#EBDAD2]">
                             {commentsList.map((c) => (
-                              <div key={c.id} className="text-sm flex flex-col sm:flex-row sm:items-baseline gap-1 sm:gap-2 border-b border-[#ECE8DD] last:border-0 pb-2 last:pb-0">
-                                <span className="font-bold text-xs text-[#12533C] shrink-0">{c.nickname}</span>
-                                <span className="text-[#2E3531] flex-1">{c.content}</span>
+                              <div key={c.id} className="text-sm flex items-center justify-between gap-2 border-b border-[#EBDAD2] last:border-0 pb-2 last:pb-0">
+                                <div className="flex flex-col sm:flex-row sm:items-baseline gap-1 sm:gap-2 flex-1">
+                                  <span className="font-bold text-xs text-[#12533C] shrink-0">{c.nickname}</span>
+                                  <span className="text-[#2E3531]">{c.content}</span>
+                                </div>
+                                <button
+                                  onClick={() => handleDeleteComment(c)}
+                                  title={isAdmin ? '관리자 권한으로 댓글 삭제' : '댓글 삭제'}
+                                  className={`p-1 rounded shrink-0 transition-colors ${isAdmin ? 'text-red-500 hover:bg-red-100' : 'text-stone-400 hover:text-red-500'}`}
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
                               </div>
                             ))}
 
@@ -1263,6 +1373,15 @@ export default function App() {
                                 onChange={(e) => setCommentInputs({
                                   ...commentInputs,
                                   [review.id]: { ...commentInputs[review.id], nickname: e.target.value }
+                                })}
+                                className="sm:w-28 px-3 py-2 rounded-lg border border-[#DCD6C8] bg-white text-xs focus:outline-none"
+                              />
+                              <input
+                                type="password" placeholder="비밀번호(4자리)"
+                                value={commentInputs[review.id]?.password || ''}
+                                onChange={(e) => setCommentInputs({
+                                  ...commentInputs,
+                                  [review.id]: { ...commentInputs[review.id], password: e.target.value }
                                 })}
                                 className="sm:w-28 px-3 py-2 rounded-lg border border-[#DCD6C8] bg-white text-xs focus:outline-none"
                               />
@@ -1279,7 +1398,7 @@ export default function App() {
                                 />
                                 <button
                                   onClick={() => handleAddComment(review.id)}
-                                  className="px-3.5 py-2 rounded-lg bg-[#12533C] text-white text-xs font-bold hover:bg-[#0D3E2D] flex items-center gap-1"
+                                  className="px-3.5 py-2 rounded-lg bg-[#12533C] text-white text-xs font-bold hover:bg-[#0D3E2D] flex items-center gap-1 shrink-0"
                                 >
                                   <Send className="w-3.5 h-3.5" /> 등록
                                 </button>
@@ -1303,20 +1422,20 @@ export default function App() {
               <HelpCircle className="w-6 h-6 text-[#12533C]" />
               <h2 className="text-2xl font-extrabold text-[#1D2420]">안내 · 규정 및 자주 묻는 질문</h2>
             </div>
-            <p className="text-sm text-[#636B66] mb-8">ST BOOK CLUB 운영 안내와 신입 부원분들이 자주 묻는 질문입니다.</p>
+            <p className="text-sm text-[#5A524E] mb-8">ST BOOK CLUB 운영 안내와 신입 부원분들이 자주 묻는 질문입니다.</p>
 
             <div className="space-y-3">
               {FAQS.map((item, idx) => (
-                <div key={idx} className="bg-white rounded-2xl border border-[#E4E0D5] overflow-hidden">
+                <div key={idx} className="bg-white rounded-2xl border border-[#E3AD97]/60 overflow-hidden">
                   <button
                     onClick={() => setOpenFaq(openFaq === idx ? -1 : idx)}
-                    className="w-full px-6 py-4 text-left flex items-center justify-between font-bold text-[#1D2420] hover:bg-[#FAF8F4] transition-colors"
+                    className="w-full px-6 py-4 text-left flex items-center justify-between font-bold text-[#1D2420] hover:bg-[#FAF5F2] transition-colors"
                   >
                     <span>Q. {item.q}</span>
                     {openFaq === idx ? <ChevronUp className="w-5 h-5 text-[#12533C]" /> : <ChevronDown className="w-5 h-5 text-[#7A827D]" />}
                   </button>
                   {openFaq === idx && (
-                    <div className="px-6 pb-5 pt-1 text-sm text-[#4F5852] leading-relaxed border-t border-[#F2EFE8]">
+                    <div className="px-6 pb-5 pt-1 text-sm text-[#4F5852] leading-relaxed border-t border-[#F4EAE5]">
                       {item.a}
                     </div>
                   )}
@@ -1327,21 +1446,28 @@ export default function App() {
         )}
       </main>
 
-      {/* 하단 푸터 (관리자 모드 로그인 버튼 포함) */}
-      <footer className="border-t border-[#E4E0D5] bg-[#EFECE4] mt-16 py-10">
+      {/* 하단 푸터 */}
+      <footer className="border-t border-[#E3AD97]/60 bg-[#FAF8F3] mt-16 py-10">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-sm text-[#636B66]">
           <div className="flex items-center gap-2">
             <Bookmark className="w-4 h-4 text-[#12533C]" />
             <span className="font-bold text-[#1D2420]">서울과학기술대학교 중앙 독서동아리 ST BOOK CLUB</span>
           </div>
           <div className="flex items-center gap-4">
-            <span>Instagram: @stbookclub_</span>
+            <a
+              href="https://www.instagram.com/stbookclub_"
+              target="_blank"
+              rel="noreferrer"
+              className="hover:text-[#12533C] font-medium"
+            >
+              Instagram: @stbookclub_
+            </a>
             <button onClick={() => setIsApplyModalOpen(true)} className="text-[#12533C] font-bold hover:underline">
               상시모집 안내
             </button>
             <button
               onClick={handleToggleAdmin}
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white/80 hover:bg-white border border-[#DCD6C8] text-xs font-semibold text-[#4F5852]"
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#F6E9E3] hover:bg-[#E3AD97]/40 border border-[#E3AD97] text-xs font-semibold text-[#3B2A22]"
             >
               {isAdmin ? <><Unlock className="w-3 h-3 text-[#12533C]" /> 관리자 ON</> : <><Lock className="w-3 h-3" /> 관리자 모드</>}
             </button>
@@ -1349,18 +1475,18 @@ export default function App() {
         </div>
       </footer>
 
-      {/* ================= 모달 1: 표지 사진 3칸 관리자 수정 모달 ================= */}
+      {/* ================= 모달 1: 표지 폴라로이드 4칸 관리자 수정 모달 ================= */}
       {editingHeroSlot && (
         <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl border border-[#E4E0D5] space-y-4">
+          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl border border-[#E3AD97] space-y-4">
             <div className="flex items-center justify-between">
-              <h3 className="font-extrabold text-lg text-[#1D2420]">표지 사진 {editingHeroSlot.slot}번 수정</h3>
+              <h3 className="font-extrabold text-lg text-[#1D2420]">폴라로이드 {editingHeroSlot.slot}번 수정</h3>
               <button onClick={() => setEditingHeroSlot(null)} className="text-stone-400 hover:text-stone-700">
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            <div className="h-44 rounded-xl overflow-hidden bg-[#12533C] flex items-center justify-center">
+            <div className="h-44 overflow-hidden bg-[#12533C] flex items-center justify-center">
               {editingHeroSlot.image_url ? (
                 <img src={editingHeroSlot.image_url} alt="미리보기" className="w-full h-full object-cover" />
               ) : (
@@ -1382,12 +1508,12 @@ export default function App() {
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-[#4F5852] mb-1">사진 하단 설명 문구</label>
+              <label className="block text-xs font-bold text-[#4F5852] mb-1">폴라로이드 하단 손글씨 문구 (나눔손글씨 적용)</label>
               <input
                 type="text"
                 value={heroCaptionInput}
                 onChange={(e) => setHeroCaptionInput(e.target.value)}
-                placeholder="예: 제1학생회관 211호 · 교내외 카페 모임"
+                placeholder="예: 주간 독서활동 / 정기독서 토론"
                 className="w-full px-3.5 py-2.5 rounded-xl border border-[#DCD6C8] text-sm"
               />
             </div>
@@ -1414,17 +1540,22 @@ export default function App() {
           >
             <div
               onClick={(e) => e.stopPropagation()}
-              className="bg-white rounded-3xl max-w-lg w-full overflow-hidden shadow-2xl border border-[#E4E0D5] flex flex-col max-h-[92vh]"
+              className="bg-white rounded-3xl max-w-lg w-full overflow-hidden shadow-2xl border border-[#E3AD97] flex flex-col max-h-[92vh]"
             >
-              {/* 인스타 상단 프로필 바 */}
+              {/* 인스타 상단 프로필 바: 공식 로고 + stbookclub_ + stbc활동 */}
               <div className="px-5 py-3.5 border-b border-[#EFECE6] flex items-center justify-between">
                 <div className="flex items-center gap-2.5">
-                  <div className="w-8 h-8 rounded-full bg-[#12533C] text-[#FFF39A] flex items-center justify-center font-bold text-xs">
-                    ST
+                  <div className="w-9 h-9 rounded-full bg-[#12533C] overflow-hidden flex items-center justify-center border border-[#12533C]/20 shrink-0">
+                    <img
+                      src="/logo.png"
+                      alt="stbookclub_"
+                      onError={(e) => { e.currentTarget.style.display = 'none'; }}
+                      className="w-full h-full object-cover"
+                    />
                   </div>
                   <div>
-                    <div className="font-extrabold text-sm text-[#1D2420]">{selectedActivity.title}</div>
-                    <div className="text-[11px] text-[#68706B]">{selectedActivity.schedule} · {selectedActivity.place}</div>
+                    <div className="font-extrabold text-sm text-[#1D2420]">stbookclub_</div>
+                    <div className="text-[11px] text-[#68706B]">stbc활동</div>
                   </div>
                 </div>
                 <button onClick={() => setSelectedActivity(null)} className="p-1.5 rounded-full hover:bg-stone-100 text-stone-500">
@@ -1450,7 +1581,7 @@ export default function App() {
                   </div>
                 )}
 
-                {/* 우측 상단 사진 카운터 배지 (예: 5 / 20) */}
+                {/* 우측 상단 사진 카운터 배지 */}
                 {total > 0 && (
                   <div className="absolute top-3.5 right-3.5 px-3 py-1 rounded-full bg-black/65 text-white text-xs font-bold tracking-wider backdrop-blur-xs">
                     {safeIndex + 1} / {total}
@@ -1489,7 +1620,7 @@ export default function App() {
                         key={p.id}
                         onClick={() => { setSlideIndex(idx); setEditingFeedCaption(false); }}
                         className={`rounded-full transition-all ${
-                          idx === safeIndex ? 'w-2 h-2 bg-white scale-110' : 'w-1.5 h-1.5 bg-white/45 hover:bg-white/75'
+                          idx === safeIndex ? 'w-2 h-2 bg-[#E3AD97] scale-110' : 'w-1.5 h-1.5 bg-white/55 hover:bg-white/85'
                         }`}
                       />
                     ))}
@@ -1529,7 +1660,7 @@ export default function App() {
                                 setFeedCaptionDraft(currentPhoto.caption || '');
                                 setEditingFeedCaption(true);
                               }}
-                              className="p-1.5 rounded-lg bg-[#F2EFE8] text-[#1D2420] hover:bg-[#E4E0D5]"
+                              className="p-1.5 rounded-lg bg-[#F5EBE6] text-[#1D2420] hover:bg-[#EBD9D0]"
                               title="설명 수정"
                             >
                               <Edit3 className="w-3.5 h-3.5" />
@@ -1550,7 +1681,6 @@ export default function App() {
                   <p className="text-sm text-[#545D57] leading-relaxed">{selectedActivity.desc}</p>
                 )}
 
-                {/* 관리자 전용: 새 사진 & 설명 업로드 폼 */}
                 {isAdmin && (
                   <div className="pt-3 border-t border-[#EFECE6] space-y-2.5">
                     <div className="text-xs font-extrabold text-[#12533C]">📸 관리자 사진 추가</div>
@@ -1588,7 +1718,7 @@ export default function App() {
       {/* ================= 모달 3: 관리자 새 책 추가 / 수정 모달 ================= */}
       {isBookFormOpen && (
         <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
-          <form onSubmit={handleSaveBook} className="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl border border-[#E4E0D5] space-y-4">
+          <form onSubmit={handleSaveBook} className="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl border border-[#E3AD97] space-y-4">
             <div className="flex items-center justify-between border-b border-[#EFECE6] pb-3">
               <h3 className="font-extrabold text-lg text-[#1D2420]">
                 {editingBookId ? '도서 정보 수정' : '함께 읽은 책 추가'}
@@ -1681,49 +1811,15 @@ export default function App() {
       {/* ================= 모달 4: 신입부원 상시모집 안내 모달 ================= */}
       {isApplyModalOpen && (
         <div className="fixed inset-0 z-50 bg-black/45 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl border border-[#E4E0D5] relative">
+          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl border border-[#E3AD97] relative">
             <button onClick={() => setIsApplyModalOpen(false)} className="absolute right-4 top-4 text-stone-400 hover:text-stone-700">
               <X className="w-5 h-5" />
             </button>
-            <div className="w-11 h-11 rounded-xl bg-[#12533C]/10 text-[#12533C] flex items-center justify-center mb-4">
+            <div className="w-11 h-11 rounded-xl bg-[#E3AD97]/30 text-[#12533C] flex items-center justify-center mb-4">
               <Sparkles className="w-6 h-6" />
             </div>
             <h3 className="text-xl font-extrabold text-[#1D2420] mb-2">ST BOOK CLUB 신입부원 모집 안내</h3>
             <p className="text-sm text-[#545D57] leading-relaxed mb-4">
               서울과학기술대학교 학우라면 전공·학년 무관 누구나 상시 지원 가능합니다!
             </p>
-            <div className="bg-[#FAF8F4] rounded-xl p-4 space-y-2 text-xs text-[#38403B] mb-5 border border-[#E4E0D5]">
-              <div><strong>• 동아리방:</strong> 제1학생회관 211호 (도서 자유 대여)</div>
-              <div><strong>• 가입비:</strong> 신규 20,000원 / 기존 부원 15,000원</div>
-              <div className="flex items-center justify-between pt-1">
-                <span><strong>• 공식 인스타:</strong> @stbookclub_</span>
-                <button
-                  onClick={handleCopyContact}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-white border border-[#DCD6C8] font-bold text-[#12533C] hover:bg-[#F2EFE8]"
-                >
-                  {copiedContact ? <><CheckCircle2 className="w-3.5 h-3.5" /> 복사됨</> : '아이디 복사'}
-                </button>
-              </div>
-            </div>
-            <div className="space-y-2">
-              <a
-                href="https://buly.kr/Ga08yjV"
-                target="_blank"
-                rel="noreferrer"
-                className="block w-full py-3 rounded-xl bg-[#12533C] hover:bg-[#0D3E2D] text-white text-center font-bold text-sm transition-all"
-              >
-                가입 신청 구글폼 바로가기
-              </a>
-              <button
-                onClick={() => setIsApplyModalOpen(false)}
-                className="w-full py-2.5 rounded-xl bg-[#F2EFE8] text-[#4F5852] font-semibold text-xs"
-              >
-                닫기
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-    </div>
-  );
-}
+            <div className="bg-[#FAF5F2] rounded-xl p-4 space-
